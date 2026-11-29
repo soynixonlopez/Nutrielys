@@ -4,7 +4,7 @@
 -- =============================================================================
 
 -- Extensión para UUIDs
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
 
 -- ============================================
 -- PROFILES (extiende auth.users para admin/roles)
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 -- CATEGORIES
 -- ============================================
 CREATE TABLE IF NOT EXISTS public.categories (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   description TEXT,
@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS idx_categories_slug ON public.categories(slug);
 -- PRODUCTS
 -- ============================================
 CREATE TABLE IF NOT EXISTS public.products (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   slug TEXT NOT NULL UNIQUE,
   short_description TEXT,
@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS idx_products_featured ON public.products(is_featured)
 -- PRODUCT_IMAGES (galería adicional)
 -- ============================================
 CREATE TABLE IF NOT EXISTS public.product_images (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id UUID NOT NULL REFERENCES public.products(id) ON DELETE CASCADE,
   image_url TEXT NOT NULL,
   alt_text TEXT,
@@ -76,7 +76,7 @@ CREATE INDEX IF NOT EXISTS idx_product_images_product ON public.product_images(p
 -- ORDERS
 -- ============================================
 CREATE TABLE IF NOT EXISTS public.orders (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   customer_name TEXT NOT NULL,
   customer_last_name TEXT,
   customer_email TEXT,
@@ -102,7 +102,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_customer_email ON public.orders(customer_e
 -- ORDER_ITEMS
 -- ============================================
 CREATE TABLE IF NOT EXISTS public.order_items (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id UUID NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
   product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
   product_name_snapshot TEXT NOT NULL,
@@ -118,7 +118,7 @@ CREATE INDEX IF NOT EXISTS idx_order_items_order ON public.order_items(order_id)
 -- SITE_SETTINGS (singleton para configuración)
 -- ============================================
 CREATE TABLE IF NOT EXISTS public.site_settings (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   business_name TEXT NOT NULL DEFAULT 'Nutrielys',
   whatsapp_number TEXT NOT NULL,
   hero_title TEXT,
@@ -182,22 +182,77 @@ CREATE POLICY "Order items insertable by service" ON public.order_items FOR INSE
 DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
 CREATE POLICY "Users can view own profile" ON public.profiles FOR SELECT USING (auth.uid() = id);
 DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
-CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);
+CREATE POLICY "Users can update own profile"
+ON public.profiles
+FOR UPDATE
+TO authenticated
+USING (auth.uid() = id)
+WITH CHECK (
+  auth.uid() = id
+  AND role = (SELECT p.role FROM public.profiles p WHERE p.id = auth.uid())
+);
 
 DROP POLICY IF EXISTS "Admin full access categories" ON public.categories;
-CREATE POLICY "Admin full access categories" ON public.categories FOR ALL USING (
+DROP POLICY IF EXISTS "Admin insert categories" ON public.categories;
+DROP POLICY IF EXISTS "Admin update categories" ON public.categories;
+DROP POLICY IF EXISTS "Admin delete categories" ON public.categories;
+CREATE POLICY "Admin insert categories" ON public.categories FOR INSERT TO authenticated WITH CHECK (
   EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
 );
+CREATE POLICY "Admin update categories" ON public.categories FOR UPDATE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+) WITH CHECK (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+CREATE POLICY "Admin delete categories" ON public.categories FOR DELETE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+
 DROP POLICY IF EXISTS "Admin full access products" ON public.products;
-CREATE POLICY "Admin full access products" ON public.products FOR ALL USING (
+DROP POLICY IF EXISTS "Admin insert products" ON public.products;
+DROP POLICY IF EXISTS "Admin update products" ON public.products;
+DROP POLICY IF EXISTS "Admin delete products" ON public.products;
+CREATE POLICY "Admin insert products" ON public.products FOR INSERT TO authenticated WITH CHECK (
   EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
 );
+CREATE POLICY "Admin update products" ON public.products FOR UPDATE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+) WITH CHECK (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+CREATE POLICY "Admin delete products" ON public.products FOR DELETE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+
 DROP POLICY IF EXISTS "Admin full access product_images" ON public.product_images;
-CREATE POLICY "Admin full access product_images" ON public.product_images FOR ALL USING (
+DROP POLICY IF EXISTS "Admin insert product_images" ON public.product_images;
+DROP POLICY IF EXISTS "Admin update product_images" ON public.product_images;
+DROP POLICY IF EXISTS "Admin delete product_images" ON public.product_images;
+CREATE POLICY "Admin insert product_images" ON public.product_images FOR INSERT TO authenticated WITH CHECK (
   EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
 );
+CREATE POLICY "Admin update product_images" ON public.product_images FOR UPDATE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+) WITH CHECK (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+CREATE POLICY "Admin delete product_images" ON public.product_images FOR DELETE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+
 DROP POLICY IF EXISTS "Admin full access site_settings" ON public.site_settings;
-CREATE POLICY "Admin full access site_settings" ON public.site_settings FOR ALL USING (
+DROP POLICY IF EXISTS "Admin insert site_settings" ON public.site_settings;
+DROP POLICY IF EXISTS "Admin update site_settings" ON public.site_settings;
+DROP POLICY IF EXISTS "Admin delete site_settings" ON public.site_settings;
+CREATE POLICY "Admin insert site_settings" ON public.site_settings FOR INSERT TO authenticated WITH CHECK (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+CREATE POLICY "Admin update site_settings" ON public.site_settings FOR UPDATE TO authenticated USING (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+) WITH CHECK (
+  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+);
+CREATE POLICY "Admin delete site_settings" ON public.site_settings FOR DELETE TO authenticated USING (
   EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
 );
 
@@ -207,32 +262,42 @@ CREATE POLICY "Admin full access site_settings" ON public.site_settings FOR ALL 
 
 -- Crear profile al registrarse un usuario
 CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
 BEGIN
   INSERT INTO public.profiles (id, email, full_name, role)
   VALUES (
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'full_name', NEW.email),
-    COALESCE(NEW.raw_user_meta_data->>'role', 'customer')
-  );
+    'customer'
+  )
+  ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
 
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+
 -- Actualizar updated_at automáticamente
 CREATE OR REPLACE FUNCTION public.set_updated_at()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
 BEGIN
   NEW.updated_at = NOW();
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 DROP TRIGGER IF EXISTS products_updated_at ON public.products;
 CREATE TRIGGER products_updated_at BEFORE UPDATE ON public.products FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
@@ -245,6 +310,27 @@ CREATE TRIGGER profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW
 
 DROP TRIGGER IF EXISTS site_settings_updated_at ON public.site_settings;
 CREATE TRIGGER site_settings_updated_at BEFORE UPDATE ON public.site_settings FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- ============================================
+-- PERMISOS GRANT (anon, authenticated, service_role)
+-- ============================================
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
+GRANT SELECT ON TABLE public.categories TO anon;
+GRANT SELECT ON TABLE public.products TO anon;
+GRANT SELECT ON TABLE public.product_images TO anon;
+GRANT SELECT ON TABLE public.site_settings TO anon;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.categories TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.products TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.product_images TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.site_settings TO authenticated;
+GRANT SELECT, UPDATE ON TABLE public.profiles TO authenticated;
+GRANT SELECT, UPDATE, DELETE ON TABLE public.orders TO authenticated;
+GRANT SELECT ON TABLE public.order_items TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 
 -- ============================================
 -- DATOS INICIALES (categorías y productos de ejemplo)
@@ -330,9 +416,9 @@ USING (
 );
 
 -- =============================================================================
--- Admin: asignar rol admin al usuario (info@nutrielys.com)
+-- Admin: asignar rol admin al usuario administrador
 -- Ejecutar después de crear el usuario en Authentication → Users
 -- =============================================================================
-UPDATE public.profiles
-SET role = 'admin'
-WHERE id = '82a3284b-68cb-4f34-a3ab-1a0f5acc5369';
+-- UPDATE public.profiles
+-- SET role = 'admin'
+-- WHERE email = 'info@nutrielys.com';
